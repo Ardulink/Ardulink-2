@@ -1,0 +1,62 @@
+# Enforce that every GitHub Action reference in this repository is pinned to a
+# full-length, 40-character commit SHA. This job fails any pull request or push to
+# the default branch that introduces a version tag, branch name, or other non-SHA
+# reference, so version-based references cannot be reintroduced.
+#
+# The Hyland "ensure SHA pinned actions" tool runs in dry-run (verification) mode,
+# so the repository is never modified. A second, network-independent grep guard
+# re-checks every 'uses:' reference without any API call, so the job can never
+# silently pass when the scanner's GitHub API lookups fail.
+name: Verify GitHub Actions are SHA-pinned
+
+on:
+      # 'master' is this repository's default branch (the task's "main branch");
+      # 'main' is included so the check still fires if the default is ever renamed.
+  pull_request:
+  push:
+    branches:
+       - main
+       - master
+
+# Minimum permissions: the workflow only reads the repository and public action metadata.
+permissions:
+  contents: read
+
+jobs:
+  verify-pinning:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Ensure GitHub Actions are SHA-pinned (dry-run / verification)
+        uses: hyland/github-actions-ensure-sha-pinned-actions@9f71a10c9852b115cfcb146ec2d8d09e2b89593f # v2.1.1
+        with:
+          dry-run: "true"
+          github-token: ${{ github.token }}
+
+      - name: Offline guard - reject any non-SHA / non-local action reference
+         # The dry-run step resolves references through the GitHub API, so a transient
+         # API failure could let a version/branch reference slip through. This grep
+         # re-checks every 'uses:' reference with no network call, so the job can never
+         # silently pass when the scanner cannot resolve a reference. It covers regular
+         # workflows (.github/workflows) and composite/reusable actions (.github/actions);
+         # local references ('./...') are permitted.
+        run: |
+          bad="$(
+            grep -rEn '^[[:space:]]*([-[:space:]]+)?uses:[[:space:]]+[^@[:space:]]+@[^[:space:]]+' \
+            .github/workflows .github/actions 2>/dev/null \
+             | grep -vE '@[0-9a-fA-F]{40}([[:space:]]|#|$)' \
+             | grep -vE 'uses:[[:space:]]+\.\.?/' || true
+            )"
+          if [ -n "$bad" ]; then
+            echo "::error::Unpinned GitHub Action reference(s) detected:"
+            printf '%s\n' "$bad"
+            exit 1
+          fi
+          echo "Offline guard passed: all action references are SHA-pinned or local."
