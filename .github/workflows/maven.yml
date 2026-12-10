@@ -75,7 +75,7 @@ jobs:
         path: "/tmp/ardulink-V*.zip"
 
     - name: Test Report JDK ${{ matrix.java-version }}
-      uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3
+      uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
       if: (success() || failure()) && github.event_name != 'pull_request' && github.actor != 'dependabot[bot]'  # run this step even if previous step failed
       with:
         name: Tests Report JDK ${{ matrix.java-version }}
@@ -92,7 +92,7 @@ jobs:
     - name: Unzip artifact
       run: unzip deploy-dist/target/ardulink-V*.zip -d deploy-dist/target/
     - name: Cache docker images
-      uses: ScribeMD/docker-cache@0.5.0
+      uses: ScribeMD/docker-cache@fb28c93772363301b8d0a6072ce850224b73f74e # v0.5.0
       with:
         key: docker-${{ runner.os }}-${{ matrix.java-version }}-${{ hashFiles('deploy-dist/tests/docker-compose.yml') }}
 
